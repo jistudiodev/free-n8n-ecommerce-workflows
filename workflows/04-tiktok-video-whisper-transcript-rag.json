@@ -1,0 +1,158 @@
+{
+  "name": "TikTok Video Metrics & Whisper VTT Transcript to AI/RAG",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## TikTok No-Watermark Video + Transcript Pipeline\n\n1. Set `RAPIDAPI_KEY` and `ALERT_WEBHOOK_URL` (or replace final node with Notion / Pinecone / Postgres).\n2. Extracts no-watermark HD MP4 URL, engagement metrics, and spoken transcript metadata in one call.",
+        "height": 260,
+        "width": 440,
+        "color": 4
+      },
+      "id": "sticky-setup",
+      "name": "Setup Instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 12
+            }
+          ]
+        }
+      },
+      "id": "trigger-schedule",
+      "name": "Every 12 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://tiktok-data-tiktok-shop-no-watermark-video.p.rapidapi.com/api/v1/tiktok/video",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-RapidAPI-Key",
+              "value": "={{ $env.RAPIDAPI_KEY }}"
+            },
+            {
+              "name": "X-RapidAPI-Host",
+              "value": "tiktok-data-tiktok-shop-no-watermark-video.p.rapidapi.com"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "url",
+              "value": "https://www.tiktok.com/@tiktok/video/7106594312292453675"
+            }
+          ]
+        }
+      },
+      "id": "http-fetch",
+      "name": "Fetch TikTok Video & Transcript Metadata",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json.data || {};\nconst m = d.metrics || {};\nreturn [{ json: { id: d.id, author: d.author?.unique_id, views: m.views, likes: m.likes, mp4: d.downloads?.no_watermark_hd_mp4, summary: `[TikTok] @${d.author?.unique_id || 'creator'} | Views: ${m.views || 0} | Likes: ${m.likes || 0}` } }];"
+      },
+      "id": "code-format",
+      "name": "Format Structured Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ALERT_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.summary, payload: $json }) }}",
+        "options": {}
+      },
+      "id": "webhook-notify",
+      "name": "Send Alert (Slack / Discord / Telegram)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Every 12 Hours": {
+      "main": [
+        [
+          {
+            "node": "Fetch TikTok Video & Transcript Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch TikTok Video & Transcript Metadata": {
+      "main": [
+        [
+          {
+            "node": "Format Structured Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Structured Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Alert (Slack / Discord / Telegram)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "jistudio"
+    },
+    {
+      "name": "ecommerce-automation"
+    }
+  ]
+}

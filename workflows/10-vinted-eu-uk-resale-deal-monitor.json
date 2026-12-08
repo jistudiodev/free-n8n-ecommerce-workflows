@@ -1,0 +1,96 @@
+{
+  "name": "10 - Vinted EU/UK Resale Deal Monitor (Zero-Proxy Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "trig",
+      "name": "Schedule Every 30m",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/jistudio~vinted-scraper/run-sync-get-dataset-items?memory=256",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{$env.APIFY_TOKEN}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"mode\":\"search_items\",\"country\":\"uk\",\"searchText\":\"nike dunk\",\"sortBy\":\"newest_first\",\"minPrice\":10,\"maxPrice\":80,\"maxItems\":25}"
+      },
+      "id": "vinted",
+      "name": "Fetch Vinted Deals",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.ALERT_WEBHOOK_URL}}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\"text\":\"Vinted Match: \" + $json.title + \" | Total: \" + $json.totalPrice + \" \" + $json.currency + \" | \" + $json.url}"
+      },
+      "id": "alert",
+      "name": "Send Deal Alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        760,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Every 30m": {
+      "main": [
+        [
+          {
+            "node": "Fetch Vinted Deals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Vinted Deals": {
+      "main": [
+        [
+          {
+            "node": "Send Deal Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

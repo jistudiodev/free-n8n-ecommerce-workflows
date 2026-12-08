@@ -1,0 +1,148 @@
+{
+  "name": "Goofish (Xianyu / 闲鱼) Resale & Arbitrage Price Monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Goofish / Xianyu Secondhand Market Tracker (Apify Cloud)\n\n1. Set `APIFY_TOKEN` (https://apify.com/jistudio/goofish-xianyu-scraper) and `ALERT_WEBHOOK_URL`.\n2. Tracks live secondhand listings (sneakers, cameras, electronics, collectibles) on Goofish/Xianyu without login.",
+        "height": 260,
+        "width": 440,
+        "color": 4
+      },
+      "id": "sticky-setup",
+      "name": "Setup Instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "trigger-schedule",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/jistudio~goofish-xianyu-scraper/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"mode\": \"search\", \"keyword\": \"Sony A7C\", \"maxItems\": 10}"
+      },
+      "id": "http-fetch",
+      "name": "Run Goofish (Xianyu) Scraper (Apify Sync)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().map(x => x.json);\nconst lines = items.slice(0, 5).map((p, i) => `${i+1}. ${p.title || p.desc || 'Item'} | ¥${p.price || '?'}`);\nreturn [{ json: { count: items.length, listings: items.slice(0, 5), summary: `[Goofish / Xianyu Price Watch]\\n${lines.join('\\n')}` } }];"
+      },
+      "id": "code-format",
+      "name": "Format Structured Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ALERT_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.summary, payload: $json }) }}",
+        "options": {}
+      },
+      "id": "webhook-notify",
+      "name": "Send Alert (Slack / Discord / Telegram)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": {
+      "main": [
+        [
+          {
+            "node": "Run Goofish (Xianyu) Scraper (Apify Sync)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Goofish (Xianyu) Scraper (Apify Sync)": {
+      "main": [
+        [
+          {
+            "node": "Format Structured Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Structured Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Alert (Slack / Discord / Telegram)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "jistudio"
+    },
+    {
+      "name": "ecommerce-automation"
+    }
+  ]
+}

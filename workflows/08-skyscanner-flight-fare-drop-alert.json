@@ -1,0 +1,148 @@
+{
+  "name": "Skyscanner Live Multi-Airline Flight Fare Drop Alert",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Skyscanner Flight Price Watch (Apify Cloud)\n\n1. Set `APIFY_TOKEN` (https://apify.com/jistudio/skyscanner-flights-scraper) and `ALERT_WEBHOOK_URL`.\n2. Set `origin`, `destination`, `departDate`, and your target price threshold inside the Code node.",
+        "height": 260,
+        "width": 440,
+        "color": 4
+      },
+      "id": "sticky-setup",
+      "name": "Setup Instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "trigger-schedule",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/jistudio~skyscanner-flights-scraper/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"origin\": \"SGN\", \"destination\": \"NRT\", \"departDate\": \"2026-12-20\", \"adults\": 1, \"cabinClass\": \"economy\", \"currency\": \"USD\", \"market\": \"US\", \"maxResults\": 10}"
+      },
+      "id": "http-fetch",
+      "name": "Search Live Skyscanner Fares (Apify Sync)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const flights = $input.all().map(x => x.json);\nflights.sort((a, b) => (a.price || 999999) - (b.price || 999999));\nconst best = flights[0] || {};\nreturn [{ json: { cheapest: best, totalFound: flights.length, summary: `[Skyscanner Fare Alert] Best SGN->NRT: $${best.price || '?'} (${best.airline || best.carrier || 'Airline'})` } }];"
+      },
+      "id": "code-format",
+      "name": "Format Structured Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ALERT_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.summary, payload: $json }) }}",
+        "options": {}
+      },
+      "id": "webhook-notify",
+      "name": "Send Alert (Slack / Discord / Telegram)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": {
+      "main": [
+        [
+          {
+            "node": "Search Live Skyscanner Fares (Apify Sync)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search Live Skyscanner Fares (Apify Sync)": {
+      "main": [
+        [
+          {
+            "node": "Format Structured Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Structured Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Alert (Slack / Discord / Telegram)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "jistudio"
+    },
+    {
+      "name": "ecommerce-automation"
+    }
+  ]
+}

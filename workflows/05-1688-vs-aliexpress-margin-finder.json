@@ -1,0 +1,148 @@
+{
+  "name": "1688 Wholesale Factory Price Finder (Dropshipping Sourcing)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1688 China Wholesale Factory Monitor (Apify Cloud)\n\n1. Set `APIFY_TOKEN` (https://apify.com/jistudio/1688-wholesale-scraper) and `ALERT_WEBHOOK_URL`.\n2. Customize `keyword` (Chinese or English) to pull verified 1688 factory wholesale prices, MOQ, and supplier ratings.\n3. Pair with `jistudio~aliexpress-scraper` in a second branch to auto-calculate gross resale margin.",
+        "height": 260,
+        "width": 440,
+        "color": 4
+      },
+      "id": "sticky-setup",
+      "name": "Setup Instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 12
+            }
+          ]
+        }
+      },
+      "id": "trigger-schedule",
+      "name": "Every 12 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/jistudio~1688-wholesale-scraper/run-sync-get-dataset-items?token={{ $env.APIFY_TOKEN }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\"mode\": \"search\", \"keyword\": \"wireless earbuds\", \"maxItems\": 10}"
+      },
+      "id": "http-fetch",
+      "name": "Run 1688 Wholesale Scraper (Apify Sync)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all().map(x => x.json);\nconst lines = items.slice(0, 5).map((p, i) => `${i+1}. ${p.title || p.name} | ¥${p.price || p.priceMin || '?'} | MOQ: ${p.moq || p.minOrder || 1}`);\nreturn [{ json: { count: items.length, topFactories: items.slice(0, 5), summary: `[1688 Sourcing Digest]\\n${lines.join('\\n')}` } }];"
+      },
+      "id": "code-format",
+      "name": "Format Structured Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ALERT_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.summary, payload: $json }) }}",
+        "options": {}
+      },
+      "id": "webhook-notify",
+      "name": "Send Alert (Slack / Discord / Telegram)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Every 12 Hours": {
+      "main": [
+        [
+          {
+            "node": "Run 1688 Wholesale Scraper (Apify Sync)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run 1688 Wholesale Scraper (Apify Sync)": {
+      "main": [
+        [
+          {
+            "node": "Format Structured Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Structured Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Alert (Slack / Discord / Telegram)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "jistudio"
+    },
+    {
+      "name": "ecommerce-automation"
+    }
+  ]
+}

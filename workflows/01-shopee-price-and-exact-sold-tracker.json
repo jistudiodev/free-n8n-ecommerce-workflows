@@ -1,0 +1,162 @@
+{
+  "name": "Shopee 8-Market Price & Exact Unrounded Sold Tracker",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Shopee Price & Exact Sold Monitor (VN/ID/TH/PH/MY/SG/TW/BR)\n\n1. Set env vars `RAPIDAPI_KEY` (https://rapidapi.com/Techssss/api/shopee-e-commerce-live-affiliate-intelligence) and `ALERT_WEBHOOK_URL`.\n2. Replace `url` query param with any Shopee product URL across 8 markets.\n3. Outputs exact unrounded historical sold count, monthly sales velocity, live price & stock.",
+        "height": 260,
+        "width": 440,
+        "color": 4
+      },
+      "id": "sticky-setup",
+      "name": "Setup Instructions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        160,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 4
+            }
+          ]
+        }
+      },
+      "id": "trigger-schedule",
+      "name": "Every 4 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        220,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://shopee-e-commerce-live-affiliate-intelligence.p.rapidapi.com/v1/rapidapi/product/detail",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-RapidAPI-Key",
+              "value": "={{ $env.RAPIDAPI_KEY }}"
+            },
+            {
+              "name": "X-RapidAPI-Host",
+              "value": "shopee-e-commerce-live-affiliate-intelligence.p.rapidapi.com"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000
+        },
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "country",
+              "value": "vn"
+            },
+            {
+              "name": "url",
+              "value": "https://shopee.vn/product/37251933/41412722725"
+            }
+          ]
+        }
+      },
+      "id": "http-fetch",
+      "name": "Fetch Shopee Product Detail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json.product || $input.first().json.data || $input.first().json;\nconst price = item.price || item.price_vnd || 0;\nconst exactSold = item.historical_sold_exact ?? item.historical_sold ?? 0;\nconst monthly = item.monthly_sold_exact ?? item.sold ?? 0;\nreturn [{ json: { title: item.name, price, exactSold, monthly, stock: item.stock, summary: `[Shopee] ${item.name} | Price: ${price} | Exact Sold: ${exactSold} (+${monthly}/mo)` } }];"
+      },
+      "id": "code-format",
+      "name": "Format Structured Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        740,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ALERT_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.summary, payload: $json }) }}",
+        "options": {}
+      },
+      "id": "webhook-notify",
+      "name": "Send Alert (Slack / Discord / Telegram)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1000,
+        400
+      ]
+    }
+  ],
+  "connections": {
+    "Every 4 Hours": {
+      "main": [
+        [
+          {
+            "node": "Fetch Shopee Product Detail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Shopee Product Detail": {
+      "main": [
+        [
+          {
+            "node": "Format Structured Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Structured Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Alert (Slack / Discord / Telegram)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "jistudio"
+    },
+    {
+      "name": "ecommerce-automation"
+    }
+  ]
+}
